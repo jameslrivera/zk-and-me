@@ -88,7 +88,7 @@ Ethereum's toolchain emits a Solidity verifier in a single command. Solana provi
 ## Accomplishments that I'm proud of
 
 - Successfully verifying real Groth16 proofs on-chain on Solana devnet.
-- Building a complete test suite (11 program tests, 12 circuit tests) that proves the system rejects forged tokens, stolen profiles, and tampered proofs.
+- Building a complete test suite (13 program tests, 12 circuit tests) that proves the system rejects forged tokens, stolen profiles, and tampered proofs.
 - Building a database-less matching engine using Solana's PDA architecture.
 
 ## What I learned
