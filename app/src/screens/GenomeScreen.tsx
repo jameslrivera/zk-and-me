@@ -1,6 +1,7 @@
 import { FUND_SOL, explorerAccount, genomePda } from '../lib/chain';
 import { short, shortHex, toBE32 } from '../lib/field';
 import { SEGMENT_COUNT, WINDOW } from '../lib/genome';
+import { PHANTOM_DOWNLOAD } from '../lib/phantom';
 import { useSession } from '../lib/session';
 import { Check, ErrorNotice, Lock, SegmentGrid } from '../components/ui';
 import { DnaSource } from '../components/DnaSource';
@@ -8,9 +9,10 @@ import { DnaSource } from '../components/DnaSource';
 const MIN_SOL = 0.2;
 
 export function GenomeScreen() {
-  const { ids, rt, indices, fund, register, reset } = useSession();
+  const { ids, rt, indices, fund, register, reset, hasPhantom, connectPhantom, switchToDemoWallet } = useSession();
   if (!ids) return null;
   const me = ids.a;
+  const phantom = me.kind === 'phantom';
   const r = rt.a;
   const root = toBE32(me.genome.root);
 
@@ -83,11 +85,30 @@ export function GenomeScreen() {
         </div>
 
         <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="label">Wallet</div>
+            {phantom && <span className="chip ok"><Check /> Phantom connected</span>}
+          </div>
+          <div>
+            <div className="big">{phantom ? short(me.publicKey.toBase58()) : 'Demo wallet'}</div>
+            <div className="note">{phantom
+              ? 'You approve each step in Phantom. Set Phantom to devnet first.'
+              : 'Created by this tab, no extension needed.'}</div>
+          </div>
+          <div className="btn-row">{phantom
+            ? <button type="button" className="btn btn-secondary btn-compact" onClick={() => void switchToDemoWallet()} disabled={!!r.busy}>Use demo wallet</button>
+            : hasPhantom
+              ? <button type="button" className="btn btn-secondary btn-compact" onClick={() => void connectPhantom()} disabled={!!r.busy}>Connect Phantom</button>
+              : <a className="btn btn-secondary btn-compact" href={PHANTOM_DOWNLOAD} target="_blank" rel="noreferrer">Get Phantom ↗</a>}
+          </div>
+        </div>
+
+        <div className="card">
           <div className="label">On Solana devnet</div>
           <div className="rows">
             <div className="row"><span>Profile account</span>{r.registered
-              ? <a className="mono" href={explorerAccount(genomePda(me.keypair.publicKey))} target="_blank" rel="noreferrer">{short(genomePda(me.keypair.publicKey).toBase58())} ↗</a>
-              : <span className="mono">{short(genomePda(me.keypair.publicKey).toBase58())}</span>}</div>
+              ? <a className="mono" href={explorerAccount(genomePda(me.publicKey))} target="_blank" rel="noreferrer">{short(genomePda(me.publicKey).toBase58())} ↗</a>
+              : <span className="mono">{short(genomePda(me.publicKey).toBase58())}</span>}</div>
             <div className="row"><span>Registered root</span><span className="mono">{r.registered ? shortHex(root) : 'Not registered'}</span></div>
             <div className="row"><span>Balance</span><span className="mono">{r.balance === null ? '—' : `${r.balance.toFixed(3)} SOL`}</span></div>
             <div className="row"><span>Tokens published</span><span className="mono">{r.posted.length} of {indices.length}</span></div>

@@ -21,8 +21,14 @@ const COMPUTE_UNITS = 400_000;
 
 /* ---------- identities ---------- */
 
+export interface Wallet {
+  publicKey: PublicKey;
+  signTransaction<T extends Transaction | VersionedTransaction>(tx: T): Promise<T>;
+  signAllTransactions<T extends Transaction | VersionedTransaction>(txs: T[]): Promise<T[]>;
+}
+
 /** Minimal wallet over a burner keypair — enough for AnchorProvider. */
-class BurnerWallet {
+export class BurnerWallet implements Wallet {
   constructor(readonly payer: Keypair) {}
   get publicKey() { return this.payer.publicKey; }
   async signTransaction<T extends Transaction | VersionedTransaction>(tx: T): Promise<T> {
@@ -37,14 +43,16 @@ class BurnerWallet {
 
 export interface Identity {
   label: string;
-  keypair: Keypair;
+  kind: 'burner' | 'phantom';
+  wallet: Wallet;
+  publicKey: PublicKey;
   program: Program<Idl>;
   genome: Genome;
 }
 
-export function makeIdentity(label: string, keypair: Keypair, genome: Genome): Identity {
-  const provider = new AnchorProvider(connection, new BurnerWallet(keypair) as any, { commitment: 'confirmed' });
-  return { label, keypair, genome, program: new Program(idl, provider) };
+export function makeIdentity(label: string, wallet: Wallet, genome: Genome, kind: Identity['kind'] = 'burner'): Identity {
+  const provider = new AnchorProvider(connection, wallet as any, { commitment: 'confirmed' });
+  return { label, kind, wallet, publicKey: wallet.publicKey, genome, program: new Program(idl, provider) };
 }
 
 /* ---------- PDAs (seeds must match the program) ---------- */
@@ -77,7 +85,7 @@ export async function chainEpoch(): Promise<number> {
 export interface ProfileState { registered: boolean; rootMatches: boolean }
 
 export async function fetchProfile(id: Identity): Promise<ProfileState> {
-  const acct: any = await (id.program.account as any).genomeProfile.fetchNullable(genomePda(id.keypair.publicKey));
+  const acct: any = await (id.program.account as any).genomeProfile.fetchNullable(genomePda(id.publicKey));
   if (!acct) return { registered: false, rootMatches: true };
   const onChain = Buffer.from(acct.merkleRoot as number[]);
   return { registered: true, rootMatches: onChain.equals(Buffer.from(toBE32(id.genome.root))) };
@@ -119,7 +127,7 @@ export function matchesFrom(rows: TokenRow[], me: PublicKey): Match[] {
 }
 
 export async function consentStatus(id: Identity, counterparty: PublicKey) {
-  const me = id.keypair.publicKey;
+  const me = id.publicKey;
   const [a, b] = orderedPair(me, counterparty);
   const c: any = await (id.program.account as any).consent.fetchNullable(consentPda(a, b));
   if (!c) return { me: false, them: false };
@@ -130,7 +138,7 @@ export async function consentStatus(id: Identity, counterparty: PublicKey) {
 /* ---------- writes ---------- */
 
 export async function registerGenome(id: Identity): Promise<string> {
-  const user = id.keypair.publicKey;
+  const user = id.publicKey;
   return (id.program.methods as any)
     .registerGenome(toArr(toBE32(id.genome.root)))
     .accountsStrict({
@@ -142,28 +150,55 @@ export async function registerGenome(id: Identity): Promise<string> {
 
 /** Prove one segment in the worker, then post it. Returns the tx signature and the token's holder count after posting. */
 export async function postSegment(id: Identity, index: number, epoch: number) {
-  const user = id.keypair.publicKey;
+  const proved = await proveSegment(id, index, epoch);
+  const signature: string = await postBuilder(id, proved).rpc();
+  return { signature, holders: await holderCount(id, proved.tokenEntry) };
+}
+
+export type ProvedSegment = { index: number; tokenEntry: PublicKey; f: ReturnType<typeof formatProofForSolana> };
+
+export async function proveSegment(id: Identity, index: number, epoch: number): Promise<ProvedSegment> {
   const { input, token } = await circuitInput(id.genome, index, epoch);
   const { proof, publicSignals } = await prove(input);
   if (publicSignals[5] !== token) {
     throw new Error('Public signal order does not match the program. Check public.json after recompiling the circuit.');
   }
-  const f = formatProofForSolana(proof, publicSignals);
-  const tokenBytes = toBE32(token);
-  const tokenEntry = tokenPda(tokenBytes);
+  return { index, tokenEntry: tokenPda(toBE32(token)), f: formatProofForSolana(proof, publicSignals) };
+}
 
-  const signature: string = await (id.program.methods as any)
+function postBuilder(id: Identity, { tokenEntry, f }: ProvedSegment) {
+  const user = id.publicKey;
+  return (id.program.methods as any)
     .postToken(toArr(f.proofA), toArr(f.proofB), toArr(f.proofC), f.inputs.map(toArr))
     .accountsStrict({ user, genomeProfile: genomePda(user), lab: currentLab(), tokenEntry, systemProgram: SystemProgram.programId })
-    .preInstructions([ComputeBudgetProgram.setComputeUnitLimit({ units: COMPUTE_UNITS })])
-    .rpc();
+    .preInstructions([ComputeBudgetProgram.setComputeUnitLimit({ units: COMPUTE_UNITS })]);
+}
 
+async function holderCount(id: Identity, tokenEntry: PublicKey): Promise<number> {
   const entry: any = await (id.program.account as any).tokenEntry.fetchNullable(tokenEntry);
-  return { signature, holders: (entry?.holders?.length ?? 1) as number };
+  return entry?.holders?.length ?? 1;
+}
+
+/** Signs every post in one wallet approval, then sends them one by one. */
+export async function postBatch(id: Identity, proved: ProvedSegment[]) {
+  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+  const txs: Transaction[] = await Promise.all(proved.map(async (p) => {
+    const tx: Transaction = await postBuilder(id, p).transaction();
+    tx.recentBlockhash = blockhash;
+    tx.feePayer = id.publicKey;
+    return tx;
+  }));
+  const signed = await id.wallet.signAllTransactions(txs);
+  return signed.map((tx, k) => async () => {
+    const signature = await connection.sendRawTransaction(tx.serialize());
+    const res = await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed');
+    if (res.value.err) throw new Error(`Transaction failed: ${JSON.stringify(res.value.err)}`);
+    return { index: proved[k].index, signature, holders: await holderCount(id, proved[k].tokenEntry) };
+  });
 }
 
 export async function allowContact(id: Identity, counterparty: PublicKey): Promise<string> {
-  const user = id.keypair.publicKey;
+  const user = id.publicKey;
   const [a, b] = orderedPair(user, counterparty);
   return (id.program.methods as any)
     .consent(a, b)
@@ -209,6 +244,7 @@ export function explain(err: unknown): string {
   const code: string | undefined = e?.error?.errorCode?.code;
   if (code && PROGRAM_ERRORS[code]) return PROGRAM_ERRORS[code];
   const text = String(e?.message ?? e);
+  if (e?.code === 4001 || /user rejected/i.test(text)) return 'The request was cancelled in Phantom.';
   if (/already in use/i.test(text)) return 'This DNA file is already registered to another account. Use a new demo file.';
   if (/insufficient (funds|lamports)|debit an account/i.test(text)) return 'Not enough test SOL. Press Create account again, then retry.';
   if (/429|too many requests|rate limit/i.test(text)) return 'The RPC endpoint is rate-limiting. Wait a moment, or set VITE_RPC_URL to a provider endpoint.';

@@ -7,7 +7,7 @@ export type Route = 'genome' | 'publish' | 'match' | 'demo';
 
 export function Header({ route }: { route: Route }) {
   const { ids, rt } = useSession();
-  const me = ids?.a.keypair.publicKey.toBase58();
+  const me = ids?.a.publicKey.toBase58();
   const bal = rt.a.balance;
   const copy = () => { if (me) void navigator.clipboard?.writeText(me); };
   const link = (to: Route, text: string) => (

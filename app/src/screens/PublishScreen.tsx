@@ -32,7 +32,7 @@ export function PublishScreen() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 16, flexWrap: 'wrap' }}>
             <div className="big">{done} of {total} posted</div>
             <div className="label" style={{ fontSize: 15 }}>
-              {r.busy === 'Publishing' ? 'Keep this tab open while proofs run' : complete ? 'All selected segments are on-chain' : 'Ready to publish'}
+              {r.busy === 'Approve in Phantom' ? 'Approve all posts in Phantom' : r.busy === 'Publishing' ? 'Keep this tab open while proofs run' : complete ? 'All selected segments are on-chain' : 'Ready to publish'}
             </div>
           </div>
           <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
@@ -86,7 +86,7 @@ export function PublishScreen() {
           )}
           {!complete && (
             <button type="button" className="btn btn-primary" onClick={() => publish('a')} disabled={!!r.busy || !r.registered}>
-              {r.busy === 'Publishing' ? 'Publishing…' : done > 0 ? 'Resume publishing' : 'Start publishing'}
+              {r.busy === 'Approve in Phantom' ? 'Waiting for Phantom…' : r.busy === 'Publishing' ? 'Publishing…' : done > 0 ? 'Resume publishing' : 'Start publishing'}
               <small>{r.registered ? `${total - done} proofs left` : 'Register your genome first'}</small>
             </button>
           )}

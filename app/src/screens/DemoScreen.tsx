@@ -32,7 +32,7 @@ export function DemoScreen() {
         setRows(list);
         // a pane only learns of a match on its own actions; catch the ones its relative created
         for (const who of ['a', 'b'] as const) {
-          const me = ids[who].keypair.publicKey;
+          const me = ids[who].publicKey;
           const known = new Set(rtRef.current[who].matches.flatMap((m) => m.accounts.map((a) => a.toBase58())));
           const missing = list.some((r) => r.holders.length > 1 && r.holders.some((h) => h.equals(me)) && !known.has(r.pda.toBase58()));
           if (missing && !rtRef.current[who].busy) void refresh(who);
@@ -123,7 +123,7 @@ function Pane({ who }: { who: Who }) {
     <section className="card" aria-label={name}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
         <div className="big">{name}</div>
-        <div className="mono label">{short(id.keypair.publicKey.toBase58())}</div>
+        <div className="mono label">{short(id.publicKey.toBase58())}</div>
       </div>
       <DnaSource who={who} compact />
       <SegmentGrid small states={states} label={`${name}: ${posted.size} segments published, ${matched.size} shared`} />
