@@ -42,6 +42,7 @@ pub mod zk_genome {
         p.owner = ctx.accounts.user.key();
         p.merkle_root = root;
         p.lab = ctx.accounts.lab.key();
+        ctx.accounts.root_record.owner = ctx.accounts.user.key();
         Ok(())
     }
 
@@ -140,6 +141,7 @@ pub struct RegisterLab<'info> {
 }
 
 #[derive(Accounts)]
+#[instruction(root: [u8; 32])]
 pub struct RegisterGenome<'info> {
     #[account(mut)]
     pub user: Signer<'info>,
@@ -147,6 +149,10 @@ pub struct RegisterGenome<'info> {
     #[account(init, payer = user, space = 8 + GenomeProfile::INIT_SPACE,
               seeds = [b"genome", user.key().as_ref()], bump)]
     pub genome_profile: Account<'info, GenomeProfile>,
+    // one wallet per root, so a copied root can't be registered again
+    #[account(init, payer = user, space = 8 + RootRecord::INIT_SPACE,
+              seeds = [b"root", root.as_ref()], bump)]
+    pub root_record: Account<'info, RootRecord>,
     pub system_program: Program<'info, System>,
 }
 
@@ -199,6 +205,12 @@ pub struct GenomeProfile {
     pub owner: Pubkey,
     pub merkle_root: [u8; 32],
     pub lab: Pubkey,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct RootRecord {
+    pub owner: Pubkey,
 }
 
 #[account]

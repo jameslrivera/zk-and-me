@@ -53,6 +53,7 @@ const pda = (seeds: (Buffer | Uint8Array)[]) => PublicKey.findProgramAddressSync
 export const genomePda = (user: PublicKey) => pda([Buffer.from('genome'), user.toBuffer()]);
 export const labPda = (authority: PublicKey) => pda([Buffer.from('lab'), authority.toBuffer()]);
 export const tokenPda = (token: Uint8Array) => pda([Buffer.from('token'), Buffer.from(token)]);
+export const rootPda = (root: Uint8Array) => pda([Buffer.from('root'), Buffer.from(root)]);
 export const consentPda = (a: PublicKey, b: PublicKey) => pda([Buffer.from('consent'), a.toBuffer(), b.toBuffer()]);
 
 /** Byte-wise order, matching Rust's derived Ord on Pubkey. */
@@ -132,7 +133,10 @@ export async function registerGenome(id: Identity): Promise<string> {
   const user = id.keypair.publicKey;
   return (id.program.methods as any)
     .registerGenome(toArr(toBE32(id.genome.root)))
-    .accountsStrict({ user, lab: currentLab(), genomeProfile: genomePda(user), systemProgram: SystemProgram.programId })
+    .accountsStrict({
+      user, lab: currentLab(), genomeProfile: genomePda(user),
+      rootRecord: rootPda(toBE32(id.genome.root)), systemProgram: SystemProgram.programId,
+    })
     .rpc();
 }
 
@@ -205,6 +209,7 @@ export function explain(err: unknown): string {
   const code: string | undefined = e?.error?.errorCode?.code;
   if (code && PROGRAM_ERRORS[code]) return PROGRAM_ERRORS[code];
   const text = String(e?.message ?? e);
+  if (/already in use/i.test(text)) return 'This DNA file is already registered to another account. Use a new demo file.';
   if (/insufficient (funds|lamports)|debit an account/i.test(text)) return 'Not enough test SOL. Press Create account again, then retry.';
   if (/429|too many requests|rate limit/i.test(text)) return 'The RPC endpoint is rate-limiting. Wait a moment, or set VITE_RPC_URL to a provider endpoint.';
   if (/airdrop/i.test(text)) return 'The devnet faucet refused the airdrop. Use faucet.solana.com or set VITE_DEMO_FUNDER_SECRET.';

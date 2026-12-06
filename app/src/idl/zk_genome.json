@@ -209,6 +209,27 @@
           }
         },
         {
+          "name": "root_record",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "root"
+              }
+            ]
+          }
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -329,6 +350,19 @@
         167,
         224,
         7
+      ]
+    },
+    {
+      "name": "RootRecord",
+      "discriminator": [
+        52,
+        153,
+        95,
+        122,
+        31,
+        101,
+        216,
+        106
       ]
     },
     {
@@ -517,6 +551,18 @@
                 32
               ]
             }
+          }
+        ]
+      }
+    },
+    {
+      "name": "RootRecord",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
           }
         ]
       }

@@ -25,6 +25,7 @@ const pda = (...seeds: (Buffer | Uint8Array)[]) =>
 const genomePda = (user: PublicKey) => pda(Buffer.from("genome"), user.toBuffer());
 const labPda = (authority: PublicKey) => pda(Buffer.from("lab"), authority.toBuffer());
 const tokenPda = (token: Uint8Array) => pda(Buffer.from("token"), token);
+const rootPda = (root: Uint8Array) => pda(Buffer.from("root"), root);
 const consentPda = (a: PublicKey, b: PublicKey) => pda(Buffer.from("consent"), a.toBuffer(), b.toBuffer());
 const ordered = (x: PublicKey, y: PublicKey) =>
   Buffer.compare(x.toBuffer(), y.toBuffer()) < 0 ? [x, y] : [y, x];
@@ -70,8 +71,8 @@ async function registerGenome(user: Keypair, g: Genome) {
   await program.methods
     .registerGenome(arr(toBE32(g.root)))
     .accountsStrict({
-      user: user.publicKey, lab: labPda(admin),
-      genomeProfile: genomePda(user.publicKey), systemProgram: SystemProgram.programId,
+      user: user.publicKey, lab: labPda(admin), genomeProfile: genomePda(user.publicKey),
+      rootRecord: rootPda(toBE32(g.root)), systemProgram: SystemProgram.programId,
     })
     .signers([user])
     .rpc({ commitment: "confirmed" });
@@ -117,14 +118,15 @@ async function expectError(p: Promise<unknown>, ...codes: string[]) {
 describe("zk_genome", () => {
   let cousinA: Keypair, cousinB: Keypair, stranger: Keypair, forger: Keypair;
   let gA: Genome, gB: Genome, gC: Genome, gForged: Genome;
+  let copycat: Keypair;
   let epoch: number;
 
   before(async () => {
-    [cousinA, cousinB, stranger, forger] = await Promise.all([newUser(), newUser(), newUser(), newUser()]);
+    [cousinA, cousinB, stranger, forger, copycat] = await Promise.all([newUser(), newUser(), newUser(), newUser(), newUser()]);
     const [ma, mb] = syntheticRelatives(777);
-    const [mc] = syntheticRelatives(4242);
+    const [mc, md] = syntheticRelatives(4242);
     [gA, gB, gC] = await Promise.all([buildGenome(ma), buildGenome(mb), buildGenome(mc)]);
-    gForged = await resign(gC, Uint8Array.from({ length: 32 }, (_, i) => i + 1));
+    gForged = await resign(await buildGenome(md), Uint8Array.from({ length: 32 }, (_, i) => i + 1));
     epoch = await chainEpoch();
 
     const eddsa = await buildEddsa();
@@ -196,6 +198,21 @@ describe("zk_genome", () => {
 
   it("rejects an epoch two periods old", async () => {
     await expectError(post(cousinA, await prove(gA, 50, epoch - 2)), "StaleEpoch");
+  });
+
+  it("rejects a second wallet registering someone else's root", async () => {
+    try {
+      await registerGenome(copycat, gA);
+      expect.fail("should have thrown");
+    } catch (e: any) {
+      expect(String(e.logs ?? e)).to.match(/already in use/);
+    }
+    expect(await connection.getAccountInfo(genomePda(copycat.publicKey))).to.equal(null);
+  });
+
+  it("rejects a copied proof from a wallet without that profile", async () => {
+    const copied = await prove(gA, 41, epoch);
+    await expectError(post(copycat, copied, copycat.publicKey), "AccountNotInitialized");
   });
 
   it("rejects a tampered proof", async () => {
