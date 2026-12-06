@@ -6,6 +6,16 @@ use verifying_key::VERIFYINGKEY;
 
 declare_id!("9q6kP67QT8gwSwszckPaU1b9wvV1qMjzLJg3C1NwRDtP");
 
+#[cfg(not(feature = "no-entrypoint"))]
+solana_security_txt::security_txt! {
+    name: "zk and me",
+    project_url: "https://zk-and-me.netlify.app",
+    contacts: "link:https://github.com/jameslrivera/zk-and-me/security/advisories/new",
+    policy: "https://github.com/jameslrivera/zk-and-me/blob/main/SECURITY.md",
+    source_code: "https://github.com/jameslrivera/zk-and-me",
+    preferred_languages: "en"
+}
+
 pub const EPOCH_SECONDS: i64 = 7 * 24 * 60 * 60;
 pub const MAX_HOLDERS: usize = 16;
 pub const ADMIN: Pubkey = pubkey!("9vtqstu6MWVkJyE9988XNQqgGo5ga3pDjp9CNw77iU8A");
