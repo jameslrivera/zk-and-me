@@ -3,20 +3,24 @@ import { buildBn128 } from 'ffjavascript';
 import fs from 'node:fs';
 import { buildGenome, syntheticRelatives, circuitInput } from '../src/lib/genome.ts';
 import { formatProofForSolana } from '../src/lib/format.ts';
+import { ownerSignals } from '../src/lib/field.ts';
 
 const B = new URL('../../build', import.meta.url).pathname;
 const vk = JSON.parse(fs.readFileSync(`${B}/verification_key.json`, 'utf8'));
 const [ma] = syntheticRelatives(777);
 const g = await buildGenome(ma);
-const { input, token } = await circuitInput(g, 41, 2961);
+const owner = Uint8Array.from({ length: 32 }, (_, i) => 255 - i);
+const { input, token } = await circuitInput(g, 41, 2961, owner);
 
 const t0 = Date.now();
 const { proof, publicSignals } = await snarkjs.groth16.fullProve(input, `${B}/segment_js/segment.wasm`, `${B}/segment_final.zkey`);
 console.log(`proof generated in ${Date.now() - t0} ms (Node, single proof)`);
 console.log('snarkjs verify:', await snarkjs.groth16.verify(vk, publicSignals, proof));
+const otherWallet = [...publicSignals.slice(0, 6), ...ownerSignals(new Uint8Array(32).fill(1))];
+console.log('  control: same proof for another wallet fails:', !(await snarkjs.groth16.verify(vk, otherWallet, proof)));
 
-const expected = [g.root, g.lab.x, g.lab.y, '41', '2961', token];
-console.log('public signal order matches program indices 0-5:', JSON.stringify(publicSignals) === JSON.stringify(expected));
+const expected = [g.root, g.lab.x, g.lab.y, '41', '2961', token, ...ownerSignals(owner)];
+console.log('public signal order matches program indices 0-7:', JSON.stringify(publicSignals) === JSON.stringify(expected));
 
 // Rebuild the points from the exact bytes the program receives, using the EIP-196/197
 // layout the alt_bn128 syscalls use, and run the pairing check groth16-solana runs:

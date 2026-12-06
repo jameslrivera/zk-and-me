@@ -11,6 +11,8 @@ template SegmentToken(levels) {
     signal input segmentIndex;
     signal input epoch;
     signal input token;
+    signal input ownerHi;   // posting wallet, high 16 bytes
+    signal input ownerLo;   // posting wallet, low 16 bytes
 
     // private
     signal input segmentHash;
@@ -46,6 +48,11 @@ template SegmentToken(levels) {
     t.inputs[1] <== segmentHash;
     t.inputs[2] <== epoch;
     token === t.out;
+
+    // ties the proof to the wallet that posts it
+    signal ownerSq[2];
+    ownerSq[0] <== ownerHi * ownerHi;
+    ownerSq[1] <== ownerLo * ownerLo;
 }
 
-component main {public [merkleRoot, labPubX, labPubY, segmentIndex, epoch, token]} = SegmentToken(7);
+component main {public [merkleRoot, labPubX, labPubY, segmentIndex, epoch, token, ownerHi, ownerLo]} = SegmentToken(7);

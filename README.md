@@ -73,7 +73,7 @@ I wrote a custom circuit in Circom that translates the privacy logic into a Rank
 To make this cheap to verify on a blockchain, I used the Groth16 proving system over the BN254 elliptic curve, with a trusted setup built on the Perpetual Powers of Tau ceremony. This shrinks all that heavy math into a tiny 256-byte proof. It compiles to WebAssembly and runs locally in a background browser thread, taking a few seconds per proof.
 
 **2. The smart contract (Rust, Anchor and Solana PDAs)**
-I wrote an Anchor program on Solana to handle the proof verification and the relative matching. When a user submits a token, the program first checks that the public inputs match our on-chain registry so nobody can use a fake lab. Then it uses Solana's native `alt_bn128` syscalls to run the Groth16 pairing check and verify the zero-knowledge proof directly on-chain.
+I wrote an Anchor program on Solana to handle the proof verification and the relative matching. When a user submits a token, the program first checks that the public inputs match our on-chain registry so nobody can use a fake lab. Each proof is also tied to the wallet that posts it, so a proof copied off the chain is useless to anyone else. Then it uses Solana's native `alt_bn128` syscalls to run the Groth16 pairing check and verify the zero-knowledge proof directly on-chain.
 
 To handle the matching, I used Solana's account model instead of a traditional database. The program takes the token hash from the circuit and uses it as a seed to derive a Program Derived Address. If two people share the same DNA segment, they generate the identical token hash. That means both transactions point to the exact same account address. When a second user writes to that account, that on-chain collision registers the match.
 
@@ -88,7 +88,7 @@ Ethereum's toolchain emits a Solidity verifier in a single command. Solana provi
 ## Accomplishments that I'm proud of
 
 - Successfully verifying real Groth16 proofs on-chain on Solana devnet.
-- Building a complete test suite (13 program tests, 12 circuit tests) that proves the system rejects forged tokens, stolen profiles, and tampered proofs.
+- Building a complete test suite (15 program tests, 12 circuit tests) that proves the system rejects forged tokens, stolen profiles, and tampered proofs.
 - Building a database-less matching engine using Solana's PDA architecture.
 
 ## What I learned
@@ -131,7 +131,14 @@ cd app && npm run test:circuit
 # program and tests (local validator)
 npm install
 anchor test
+
+# devnet build (SBPF v3, reproducible; needs Docker and solana-verify)
+./scripts/build-verified.sh
 ```
+
+The program on devnet is a [verified build](https://verify-devnet.osec.io/status/9q6kP67QT8gwSwszckPaU1b9wvV1qMjzLJg3C1NwRDtP) of this repository.
+
+The app works with a demo wallet created in the tab, or with Phantom set to devnet.
 
 Synthetic sample DNA files are in [`app/public/sample-dna/`](app/public/sample-dna/).
 
@@ -144,3 +151,4 @@ Synthetic sample DNA files are in [`app/public/sample-dna/`](app/public/sample-d
 | `tests/` | Program test suite, run with `anchor test` |
 | `app/` | Vite + React frontend; proving runs in a Web Worker |
 | `scripts/build-circuit.sh` | Compiles the circuit and runs the Groth16 setup |
+| `scripts/build-verified.sh` | Reproducible SBPF v3 program build for devnet |

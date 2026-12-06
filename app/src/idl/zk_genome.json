@@ -158,7 +158,7 @@
                   32
                 ]
               },
-              6
+              8
             ]
           }
         }
@@ -457,6 +457,11 @@
       "code": 6009,
       "name": "NotAdmin",
       "msg": "Only the admin can register a lab."
+    },
+    {
+      "code": 6010,
+      "name": "OwnerMismatch",
+      "msg": "Proof was made for a different wallet."
     }
   ],
   "types": [

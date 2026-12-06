@@ -1,6 +1,7 @@
 import { Buffer } from 'buffer';
 import { buildEddsa, buildPoseidon } from 'circomlibjs';
 import { DEMO_LAB_PRV } from './labKey';
+import { ownerSignals } from './field';
 
 export const SEGMENT_COUNT = 128;      // 2^LEVELS — must match SegmentToken(7)
 export const WINDOW = 16;              // markers per segment
@@ -113,20 +114,23 @@ export async function deriveToken(segmentIndex: number, segmentHash: string, epo
   return poseidon.F.toString(poseidon([segmentIndex, segmentHash, epoch]));
 }
 
-/** The circuit input for one segment, keyed by the circuit's signal names. */
-export async function circuitInput(g: Genome, segmentIndex: number, epoch: number) {
+/** The circuit input for one segment, keyed by the circuit's signal names. `owner` is the posting wallet's 32-byte key. */
+export async function circuitInput(g: Genome, segmentIndex: number, epoch: number, owner: Uint8Array) {
+  const [ownerHi, ownerLo] = ownerSignals(owner);
   const token = await deriveToken(segmentIndex, g.segmentHashes[segmentIndex], epoch);
   const { pathElements, pathIndices } = merkleProof(g.layers, segmentIndex);
   return {
     token,
     input: {
-      // public — declaration order in the template: merkleRoot, labPubX, labPubY, segmentIndex, epoch, token
+      // public — declaration order in the template: merkleRoot, labPubX, labPubY, segmentIndex, epoch, token, ownerHi, ownerLo
       merkleRoot: g.root,
       labPubX: g.lab.x,
       labPubY: g.lab.y,
       segmentIndex: String(segmentIndex),
       epoch: String(epoch),
       token,
+      ownerHi,
+      ownerLo,
       // private
       segmentHash: g.segmentHashes[segmentIndex],
       pathElements,

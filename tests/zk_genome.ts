@@ -61,8 +61,8 @@ async function resign(g: Genome, prv: Uint8Array): Promise<Genome> {
 }
 
 // segment proof in solana bytes
-async function prove(g: Genome, index: number, epoch: number): Promise<Proof> {
-  const { input } = await circuitInput(g, index, epoch);
+async function prove(g: Genome, index: number, epoch: number, owner: PublicKey): Promise<Proof> {
+  const { input } = await circuitInput(g, index, epoch, owner.toBytes());
   const { proof, publicSignals } = await snarkjs.groth16.fullProve(input, WASM, ZKEY);
   return formatProofForSolana(proof, publicSignals);
 }
@@ -154,8 +154,8 @@ describe("zk_genome", () => {
   });
 
   it("matches cousins on a shared segment", async () => {
-    const first = await txInfo(await post(cousinA, await prove(gA, 41, epoch)));
-    const second = await txInfo(await post(cousinB, await prove(gB, 41, epoch)));
+    const first = await txInfo(await post(cousinA, await prove(gA, 41, epoch, cousinA.publicKey)));
+    const second = await txInfo(await post(cousinB, await prove(gB, 41, epoch, cousinB.publicKey)));
     console.log(`      compute units: first post ${first.units}, second post ${second.units}`);
 
     expect(first.events).to.have.length(0);
@@ -164,7 +164,7 @@ describe("zk_genome", () => {
     const holders = second.events[0].data.holders.map((h: PublicKey) => h.toBase58());
     expect(holders).to.have.members([cousinA.publicKey.toBase58(), cousinB.publicKey.toBase58()]);
 
-    const [pa, pb] = [await prove(gA, 41, epoch), await prove(gB, 41, epoch)];
+    const [pa, pb] = [await prove(gA, 41, epoch, cousinA.publicKey), await prove(gB, 41, epoch, cousinB.publicKey)];
     expect(Buffer.from(pa.inputs[5]).equals(Buffer.from(pb.inputs[5]))).to.equal(true);
     const entry = await program.account.tokenEntry.fetch(tokenPda(pa.inputs[5]));
     expect(entry.holders).to.have.length(2);
@@ -172,8 +172,8 @@ describe("zk_genome", () => {
   });
 
   it("does not match unrelated segments", async () => {
-    const pa = await prove(gA, 7, epoch);
-    const pb = await prove(gB, 7, epoch);
+    const pa = await prove(gA, 7, epoch, cousinA.publicKey);
+    const pb = await prove(gB, 7, epoch, cousinB.publicKey);
     const a = await txInfo(await post(cousinA, pa));
     const b = await txInfo(await post(cousinB, pb));
 
@@ -185,19 +185,19 @@ describe("zk_genome", () => {
   });
 
   it("rejects the same user posting a token twice", async () => {
-    await expectError(post(cousinA, await prove(gA, 41, epoch)), "AlreadyPosted");
+    await expectError(post(cousinA, await prove(gA, 41, epoch, cousinA.publicKey)), "AlreadyPosted");
   });
 
   it("rejects a proof built against a different root", async () => {
-    await expectError(post(cousinA, await prove(gC, 3, epoch)), "RootMismatch");
+    await expectError(post(cousinA, await prove(gC, 3, epoch, cousinA.publicKey)), "RootMismatch");
   });
 
   it("rejects a genome signed by an unregistered lab key", async () => {
-    await expectError(post(forger, await prove(gForged, 3, epoch)), "UnknownLab");
+    await expectError(post(forger, await prove(gForged, 3, epoch, forger.publicKey)), "UnknownLab");
   });
 
   it("rejects an epoch two periods old", async () => {
-    await expectError(post(cousinA, await prove(gA, 50, epoch - 2)), "StaleEpoch");
+    await expectError(post(cousinA, await prove(gA, 50, epoch - 2, cousinA.publicKey)), "StaleEpoch");
   });
 
   it("rejects a second wallet registering someone else's root", async () => {
@@ -211,18 +211,30 @@ describe("zk_genome", () => {
   });
 
   it("rejects a copied proof from a wallet without that profile", async () => {
-    const copied = await prove(gA, 41, epoch);
+    const copied = await prove(gA, 41, epoch, cousinA.publicKey);
     await expectError(post(copycat, copied, copycat.publicKey), "AccountNotInitialized");
   });
 
+  it("rejects a proof made for another wallet", async () => {
+    await expectError(post(cousinA, await prove(gA, 62, epoch, stranger.publicKey)), "OwnerMismatch");
+  });
+
+  it("rejects a proof whose wallet inputs were rewritten", async () => {
+    const p = await prove(gA, 63, epoch, stranger.publicKey);
+    const mine = await prove(gA, 63, epoch, cousinA.publicKey);
+    p.inputs[6] = mine.inputs[6];
+    p.inputs[7] = mine.inputs[7];
+    await expectError(post(cousinA, p), "InvalidProof");
+  });
+
   it("rejects a tampered proof", async () => {
-    const p = await prove(gA, 60, epoch);
+    const p = await prove(gA, 60, epoch, cousinA.publicKey);
     p.proofC[40] ^= 1;
     await expectError(post(cousinA, p), "InvalidProof");
   });
 
   it("rejects another wallet posting with your profile", async () => {
-    await expectError(post(stranger, await prove(gA, 61, epoch), cousinA.publicKey), "NotOwner", "ConstraintSeeds");
+    await expectError(post(stranger, await prove(gA, 61, epoch, stranger.publicKey), cousinA.publicKey), "NotOwner", "ConstraintSeeds");
   });
 
   it("unlocks contact once both parties consent", async () => {

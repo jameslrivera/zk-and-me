@@ -28,8 +28,18 @@ pub fn epoch_bytes(epoch: i64) -> [u8; 32] {
 }
 
 // token bytes used as the token account seed
-pub fn token_seed(public_inputs: &[[u8; 32]; 6]) -> &[u8] {
+pub fn token_seed(public_inputs: &[[u8; 32]; 8]) -> &[u8] {
     &public_inputs[5]
+}
+
+// wallet key as the circuit's ownerHi and ownerLo field elements
+pub fn owner_inputs(key: &Pubkey) -> [[u8; 32]; 2] {
+    let k = key.to_bytes();
+    let mut hi = [0u8; 32];
+    let mut lo = [0u8; 32];
+    hi[16..].copy_from_slice(&k[..16]);
+    lo[16..].copy_from_slice(&k[16..]);
+    [hi, lo]
 }
 
 // genome matching program
@@ -62,7 +72,7 @@ pub mod zk_genome {
         proof_a: [u8; 64],
         proof_b: [u8; 128],
         proof_c: [u8; 64],
-        public_inputs: [[u8; 32]; 6],
+        public_inputs: [[u8; 32]; 8],
     ) -> Result<()> {
         let profile = &ctx.accounts.genome_profile;
         let lab = &ctx.accounts.lab;
@@ -76,6 +86,7 @@ pub mod zk_genome {
         require!(public_inputs[2] == lab.pub_y, GenomeError::UnknownLab);
         require!(epoch_ok, GenomeError::StaleEpoch);
         require!(profile.lab == lab.key(), GenomeError::UnknownLab);
+        require!(public_inputs[6..] == owner_inputs(&profile.owner), GenomeError::OwnerMismatch);
 
         // proof_a is negated by the client
         let mut verifier = Groth16Verifier::new(
@@ -167,7 +178,7 @@ pub struct RegisterGenome<'info> {
 }
 
 #[derive(Accounts)]
-#[instruction(proof_a: [u8; 64], proof_b: [u8; 128], proof_c: [u8; 64], public_inputs: [[u8; 32]; 6])]
+#[instruction(proof_a: [u8; 64], proof_b: [u8; 128], proof_c: [u8; 64], public_inputs: [[u8; 32]; 8])]
 pub struct PostToken<'info> {
     #[account(mut)]
     pub user: Signer<'info>,
@@ -270,4 +281,6 @@ pub enum GenomeError {
     InvalidProof,
     #[msg("Only the admin can register a lab.")]
     NotAdmin,
+    #[msg("Proof was made for a different wallet.")]
+    OwnerMismatch,
 }

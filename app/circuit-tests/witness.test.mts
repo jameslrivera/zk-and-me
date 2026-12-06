@@ -5,6 +5,7 @@ import { buildGenome, syntheticRelatives, circuitInput } from '../src/lib/genome
 
 const WASM = new URL('../../build/segment_js/segment.wasm', import.meta.url).pathname;
 const epoch = 2961;
+const owner = new Uint8Array(32).fill(7);
 const [ma, mb] = syntheticRelatives(777);
 const [ga, gb] = [await buildGenome(ma), await buildGenome(mb)];
 
@@ -18,16 +19,16 @@ async function tryWitness(name: string, input: any, expectOk: boolean) {
 }
 
 const results: boolean[] = [];
-const A41 = (await circuitInput(ga, 41, epoch)).input as any;
-const B41 = (await circuitInput(gb, 41, epoch)).input as any;
+const A41 = (await circuitInput(ga, 41, epoch, owner)).input as any;
+const B41 = (await circuitInput(gb, 41, epoch, owner)).input as any;
 results.push(await tryWitness('cousin A, shared segment 41', A41, true));
 results.push(await tryWitness('cousin B, shared segment 41', B41, true));
 console.log(`      tokens equal for shared segment: ${A41.token === B41.token}`);
-const A7 = (await circuitInput(ga, 7, epoch)).input as any;
-const B7 = (await circuitInput(gb, 7, epoch)).input as any;
+const A7 = (await circuitInput(ga, 7, epoch, owner)).input as any;
+const B7 = (await circuitInput(gb, 7, epoch, owner)).input as any;
 console.log(`      tokens differ for unshared segment 7: ${A7.token !== B7.token}`);
-results.push(await tryWitness('first leaf (index 0)', (await circuitInput(ga, 0, epoch)).input, true));
-results.push(await tryWitness('last leaf (index 127)', (await circuitInput(ga, 127, epoch)).input, true));
+results.push(await tryWitness('first leaf (index 0)', (await circuitInput(ga, 0, epoch, owner)).input, true));
+results.push(await tryWitness('last leaf (index 127)', (await circuitInput(ga, 127, epoch, owner)).input, true));
 
 // attacks
 results.push(await tryWitness('forged token', { ...A41, token: A7.token }, false));

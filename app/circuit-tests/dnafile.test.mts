@@ -20,7 +20,7 @@ const sharedAB = ta.map((t, i) => (t === tb[i] ? i : -1)).filter((i) => i >= 0);
 check(`cousins share exactly segments ${SHARED_SEGMENTS.join(', ')}`, JSON.stringify(sharedAB) === JSON.stringify(SHARED_SEGMENTS));
 check('stranger shares no segment with either cousin', ts.every((t, i) => t !== ta[i] && t !== tb[i]));
 
-const { input } = await circuitInput(ga, 41, epoch);
+const { input } = await circuitInput(ga, 41, epoch, new Uint8Array(32).fill(7));
 let witnessOk = true;
 try { await snarkjs.wtns.calculate(input, WASM, { type: 'mem' }); } catch { witnessOk = false; }
 check('circuit accepts a segment from an uploaded file', witnessOk);

@@ -158,7 +158,7 @@ export async function postSegment(id: Identity, index: number, epoch: number) {
 export type ProvedSegment = { index: number; tokenEntry: PublicKey; f: ReturnType<typeof formatProofForSolana> };
 
 export async function proveSegment(id: Identity, index: number, epoch: number): Promise<ProvedSegment> {
-  const { input, token } = await circuitInput(id.genome, index, epoch);
+  const { input, token } = await circuitInput(id.genome, index, epoch, id.publicKey.toBytes());
   const { proof, publicSignals } = await prove(input);
   if (publicSignals[5] !== token) {
     throw new Error('Public signal order does not match the program. Check public.json after recompiling the circuit.');
@@ -237,6 +237,7 @@ const PROGRAM_ERRORS: Record<string, string> = {
   AlreadyPosted: 'That segment is already published for this account.',
   ProofParsingFailed: 'The chain could not read the proof. Check the proof encoding against groth16-solana.',
   InvalidProof: 'The chain rejected the proof. Check that the circuit files match the deployed verifying key.',
+  OwnerMismatch: 'That proof was made for a different wallet. Publish again from this wallet.',
 };
 
 export function explain(err: unknown): string {
