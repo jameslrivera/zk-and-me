@@ -7,6 +7,49 @@
   },
   "instructions": [
     {
+      "name": "close_token",
+      "discriminator": [
+        26,
+        74,
+        236,
+        151,
+        104,
+        64,
+        183,
+        249
+      ],
+      "accounts": [
+        {
+          "name": "token_entry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  111,
+                  107,
+                  101,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "token_entry.token",
+                "account": "TokenEntry"
+              }
+            ]
+          }
+        },
+        {
+          "name": "rent_receiver",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "consent",
       "discriminator": [
         8,
@@ -462,6 +505,16 @@
       "code": 6010,
       "name": "OwnerMismatch",
       "msg": "Proof was made for a different wallet."
+    },
+    {
+      "code": 6011,
+      "name": "TokenNotExpired",
+      "msg": "This token's epoch is still open."
+    },
+    {
+      "code": 6012,
+      "name": "WrongRentReceiver",
+      "msg": "Rent must go back to the first holder."
     }
   ],
   "types": [
@@ -623,6 +676,10 @@
             "type": {
               "vec": "pubkey"
             }
+          },
+          {
+            "name": "epoch",
+            "type": "i64"
           }
         ]
       }

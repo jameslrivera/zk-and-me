@@ -88,7 +88,7 @@ Ethereum's toolchain emits a Solidity verifier in a single command. Solana provi
 ## Accomplishments that I'm proud of
 
 - Successfully verifying real Groth16 proofs on-chain on Solana devnet.
-- Building a complete test suite (15 program tests, 12 circuit tests) that proves the system rejects forged tokens, stolen profiles, and tampered proofs.
+- Building a complete test suite (17 program tests, 12 circuit tests) that proves the system rejects forged tokens, stolen profiles, and tampered proofs.
 - Building a database-less matching engine using Solana's PDA architecture.
 
 ## What I learned
@@ -152,3 +152,4 @@ Synthetic sample DNA files are in [`app/public/sample-dna/`](app/public/sample-d
 | `app/` | Vite + React frontend; proving runs in a Web Worker |
 | `scripts/build-circuit.sh` | Compiles the circuit and runs the Groth16 setup |
 | `scripts/build-verified.sh` | Reproducible SBPF v3 program build for devnet |
+| `scripts/reclaim-tokens.ts` | Closes expired token accounts and returns each deposit to the wallet that paid it |

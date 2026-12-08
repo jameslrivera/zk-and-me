@@ -90,6 +90,13 @@ async function post(user: Keypair, p: Proof, profileOwner = user.publicKey) {
     .rpc({ commitment: "confirmed" });
 }
 
+function closeToken(tokenEntry: PublicKey, rentReceiver: PublicKey) {
+  return program.methods
+    .closeToken()
+    .accountsStrict({ tokenEntry, rentReceiver })
+    .rpc({ commitment: "confirmed" });
+}
+
 async function consent(user: Keypair, other: PublicKey) {
   const [a, b] = ordered(user.publicKey, other);
   return program.methods
@@ -169,6 +176,7 @@ describe("zk_genome", () => {
     const entry = await program.account.tokenEntry.fetch(tokenPda(pa.inputs[5]));
     expect(entry.holders).to.have.length(2);
     expect(Buffer.from(entry.token).equals(Buffer.from(pa.inputs[5]))).to.equal(true);
+    expect(entry.epoch.toNumber()).to.equal(epoch);
   });
 
   it("does not match unrelated segments", async () => {
@@ -235,6 +243,24 @@ describe("zk_genome", () => {
 
   it("rejects another wallet posting with your profile", async () => {
     await expectError(post(stranger, await prove(gA, 61, epoch, stranger.publicKey), cousinA.publicKey), "NotOwner", "ConstraintSeeds");
+  });
+
+  it("refuses to close a token whose epoch is still open", async () => {
+    const p = await prove(gA, 41, epoch, cousinA.publicKey);
+    await expectError(closeToken(tokenPda(p.inputs[5]), cousinA.publicKey), "TokenNotExpired");
+  });
+
+  it("closes an expired token and returns the rent to the first holder", async () => {
+    // preloaded from tests/fixtures/expired-token.json, in the layout before the epoch field
+    const expired = tokenPda(Buffer.alloc(32, 0x11));
+    const payer = Keypair.fromSeed(new Uint8Array(32).fill(5)).publicKey;
+    const rent = (await connection.getAccountInfo(expired))!.lamports;
+
+    await expectError(closeToken(expired, stranger.publicKey), "WrongRentReceiver");
+    await closeToken(expired, payer);
+
+    expect(await connection.getAccountInfo(expired)).to.equal(null);
+    expect(await connection.getBalance(payer)).to.equal(rent);
   });
 
   it("unlocks contact once both parties consent", async () => {

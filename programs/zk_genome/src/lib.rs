@@ -27,6 +27,11 @@ pub fn epoch_bytes(epoch: i64) -> [u8; 32] {
     out
 }
 
+// a token can be closed once no proof for its epoch is accepted
+pub fn token_expired(token_epoch: i64, now: i64) -> bool {
+    token_epoch < now - 1
+}
+
 // token bytes used as the token account seed
 pub fn token_seed(public_inputs: &[[u8; 32]; 8]) -> &[u8] {
     &public_inputs[5]
@@ -78,8 +83,8 @@ pub mod zk_genome {
         let lab = &ctx.accounts.lab;
 
         let now = Clock::get()?.unix_timestamp / EPOCH_SECONDS;
-        let epoch_ok = public_inputs[4] == epoch_bytes(now)
-            || public_inputs[4] == epoch_bytes(now - 1);
+        let epoch = if public_inputs[4] == epoch_bytes(now) { now } else { now - 1 };
+        let epoch_ok = public_inputs[4] == epoch_bytes(epoch);
 
         require!(public_inputs[0] == profile.merkle_root, GenomeError::RootMismatch);
         require!(public_inputs[1] == lab.pub_x, GenomeError::UnknownLab);
@@ -98,6 +103,7 @@ pub mod zk_genome {
         let entry = &mut ctx.accounts.token_entry;
         if entry.holders.is_empty() {
             entry.token = public_inputs[5];
+            entry.epoch = epoch;
         }
         require!(entry.holders.len() < MAX_HOLDERS, GenomeError::TokenFull);
         require!(!entry.holders.contains(&profile.owner), GenomeError::AlreadyPosted);
@@ -110,6 +116,13 @@ pub mod zk_genome {
                 epoch: public_inputs[4],
             });
         }
+        Ok(())
+    }
+
+    // close an expired token account; the rent goes back to the first holder, who paid it
+    pub fn close_token(ctx: Context<CloseToken>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp / EPOCH_SECONDS;
+        require!(token_expired(ctx.accounts.token_entry.epoch, now), GenomeError::TokenNotExpired);
         Ok(())
     }
 
@@ -205,6 +218,20 @@ pub struct PostToken<'info> {
 }
 
 #[derive(Accounts)]
+pub struct CloseToken<'info> {
+    #[account(
+        mut,
+        close = rent_receiver,
+        seeds = [b"token", token_entry.token.as_ref()],
+        bump
+    )]
+    pub token_entry: Account<'info, TokenEntry>,
+    /// CHECK: must be the first holder, checked below
+    #[account(mut, constraint = token_entry.holders.first() == Some(&rent_receiver.key()) @ GenomeError::WrongRentReceiver)]
+    pub rent_receiver: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
 #[instruction(a: Pubkey, b: Pubkey)]
 pub struct GiveConsent<'info> {
     #[account(mut)]
@@ -248,6 +275,8 @@ pub struct TokenEntry {
     pub token: [u8; 32],
     #[max_len(16)]
     pub holders: Vec<Pubkey>,
+    // accounts created before this field read it as 0, so they count as expired
+    pub epoch: i64,
 }
 
 #[account]
@@ -283,4 +312,21 @@ pub enum GenomeError {
     NotAdmin,
     #[msg("Proof was made for a different wallet.")]
     OwnerMismatch,
+    #[msg("This token's epoch is still open.")]
+    TokenNotExpired,
+    #[msg("Rent must go back to the first holder.")]
+    WrongRentReceiver,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_expires_after_the_grace_epoch() {
+        assert!(!token_expired(10, 10));
+        assert!(!token_expired(9, 10));
+        assert!(token_expired(8, 10));
+        assert!(token_expired(0, 10));
+    }
 }

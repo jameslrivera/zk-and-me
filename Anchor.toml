@@ -21,3 +21,8 @@ wallet = "~/.config/solana/id.json"
 
 [scripts]
 test = "npx mocha --import=tsx --exit -t 1000000 'tests/**/*.ts'"
+
+# a token account in the layout before the epoch field, for the close_token test
+[[test.validator.account]]
+address = "HgDQMGSR3Hna5YHktCxdjFsQS53JCyQEqmACHYyexyQ3"
+filename = "tests/fixtures/expired-token.json"
