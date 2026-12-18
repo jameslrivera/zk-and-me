@@ -37,7 +37,7 @@ I wanted to know: is it possible to find your relatives and connect with them, w
 Here is how it works:
 
 1. A lab sequences your DNA and digitally signs a "fingerprint" of it. **Your actual DNA is sent to your device and never leaves it.**
-2. In your browser, your DNA is chopped into 128 segments. Each segment is mathematically hashed into a unique token.
+2. In your browser, your DNA is cut into 64 windows of 32 markers. You carry two copies of every window, one from each parent, and each copy is hashed into its own token: 128 tokens in all. Relatives collide on the copy they inherited from the same ancestor.
 3. Your browser generates a **zero-knowledge proof (ZK proof)** for each segment. This proof says: *"I have an authentic, lab-verified DNA segment that hashes into this token."*
 4. You submit ONLY the tokens and the proofs to the Solana blockchain.
 5. Because relatives share identical stretches of DNA, they generate the exact same tokens. When your relative posts their token, it naturally collides with yours on-chain. **That collision is the match.**
@@ -68,7 +68,7 @@ Matching genomes requires millions of micro-transactions. If a million users pub
 ## How I built it
 
 **1. The circuit and cryptography (Circom, snarkjs and Groth16)**
-I wrote a custom circuit in Circom that translates the privacy logic into a Rank-1 Constraint System (R1CS) with 12,848 constraints. Your genome is cut into 128 windows and committed to a Merkle tree using Poseidon hashing. For each segment you publish, the circuit proves three things: the segment actually belongs in your tree at that specific position, an accredited lab's EdDSA signature covers the tree's root, and the output "token" is the correct hash of the segment, its position, and the current week.
+I wrote a custom circuit in Circom that translates the privacy logic into a Rank-1 Constraint System (R1CS) with 12,850 constraints. Your genome is cut into 64 windows of 32 markers, each copy hashed separately, and the resulting 128 segment hashes are committed to a Merkle tree using Poseidon hashing. For each segment you publish, the circuit proves three things: the segment actually belongs in your tree at that specific position, an accredited lab's EdDSA signature covers the tree's root, and the output "token" is the correct hash of the segment, its position, and the current week.
 
 To make this cheap to verify on a blockchain, I used the Groth16 proving system over the BN254 elliptic curve, with a trusted setup built on the Perpetual Powers of Tau ceremony. This shrinks all that heavy math into a tiny 256-byte proof. It compiles to WebAssembly and runs locally in a background browser thread, taking a few seconds per proof.
 
@@ -98,13 +98,21 @@ Ethereum's toolchain emits a Solidity verifier in a single command. Solana provi
 - How to deploy Rust smart contracts, and how Solana's PDAs can replace a traditional backend database.
 - How raw consumer DNA text files are structured, and how to translate genetic markers into math the circuit can process.
 
-## What's next
+## Matching, and what it needs
 
-**Zero-knowledge machine learning (ZKML)**
+Relatives inherit one copy of a shared stretch of DNA, not both. An earlier version of this project hashed genotypes, which mix both copies together, so a real cousin's token only matched if the copies they did *not* inherit together were identical too. In simulation it never happened at all across 20,000 shared windows: the demo worked only because synthetic cousin files copied whole genotypes. Hashing each inherited copy separately fixes it. At a 0.2% call-error rate the right copy is found in 88% of shared windows, and an unrelated pair collides on roughly 1 window in 48,000, so requiring two collisions is enough to call a match while a real relative shares far more.
 
-Currently, the system relies on exact token collisions, meaning a single sequencing error or tiny mutation breaks a match on that segment.
+Run the simulation yourself with `python3 research/match-simulation.py`. It treats markers as independent, which real DNA is not, so its collision rates are optimistic; the detection rates need real samples to confirm.
 
-To solve this, the next major step is running a machine learning model inside each person's zero-knowledge proof. Before a segment is hashed, the model would clean it up, for example correcting likely sequencing errors, so that nearly identical segments from real relatives still produce the same token. Each person runs the model only on their own data, and the proof shows the model was applied honestly, so matches become tolerant of imperfect genetic data while the underlying DNA stays hidden and off-chain.
+**This needs phased DNA**, meaning a file that lists each marker's two copies separately (written `A|G`). Raw exports from consumer testing services are unphased, and phasing them needs large reference panels that cannot run in a browser, so a real deployment would have the lab phase and sign the data at sequencing time.
+
+**What's next**
+
+- **Phasing.** Accept unphased consumer exports by having the lab phase them, or by statistical phasing on the user's own device.
+- **Shorter shared stretches.** Overlapping windows would catch matches that fall across a window boundary, at the cost of more tokens per person.
+- **Real relatedness estimates.** Proper IBD detection handles recombination and chromosome boundaries; fixed windows do not.
+
+I also prototyped running a small machine-learning model inside the proof to correct sequencing errors before hashing. The simulation showed why that is the wrong tool here: to make nearby segments produce the same token, the model has to blur them together. Standing in for it with an approximate hashing scheme, unrelated people collided on 7-8% of windows, against effectively none for exact copy tokens. It cannot recover information that hashing has already discarded.
 
 ## Privacy limits
 
@@ -151,5 +159,6 @@ Synthetic sample DNA files are in [`app/public/sample-dna/`](app/public/sample-d
 | `tests/` | Program test suite, run with `anchor test` |
 | `app/` | Vite + React frontend; proving runs in a Web Worker |
 | `scripts/build-circuit.sh` | Compiles the circuit and runs the Groth16 setup |
+| `research/` | Simulations behind the matching design |
 | `scripts/build-verified.sh` | Reproducible SBPF v3 program build for devnet |
 | `scripts/reclaim-tokens.ts` | Closes expired token accounts and returns each deposit to the wallet that paid it |

@@ -3,7 +3,7 @@ import { ComputeBudgetProgram, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgr
 import { expect } from "chai";
 import * as snarkjs from "snarkjs";
 import { buildEddsa } from "circomlibjs";
-import { buildGenome, circuitInput, syntheticRelatives, type Genome } from "../app/src/lib/genome.ts";
+import { buildGenome, circuitInput, SHARED_SEGMENTS, syntheticRelatives, type Genome } from "../app/src/lib/genome.ts";
 import { formatProofForSolana } from "../app/src/lib/format.ts";
 import { toBE32 } from "../app/src/lib/field.ts";
 import { DEMO_LAB_PRV } from "../app/src/lib/labKey.ts";
@@ -11,6 +11,7 @@ import { DEMO_LAB_PRV } from "../app/src/lib/labKey.ts";
 const WASM = "build/segment_js/segment.wasm";
 const ZKEY = "build/segment_final.zkey";
 const EPOCH_SECONDS = 7 * 24 * 60 * 60;
+const SHARED = SHARED_SEGMENTS[0];   // a segment both synthetic cousins inherited
 
 const provider = anchor.AnchorProvider.env();
 anchor.setProvider(provider);
@@ -161,8 +162,8 @@ describe("zk_genome", () => {
   });
 
   it("matches cousins on a shared segment", async () => {
-    const first = await txInfo(await post(cousinA, await prove(gA, 41, epoch, cousinA.publicKey)));
-    const second = await txInfo(await post(cousinB, await prove(gB, 41, epoch, cousinB.publicKey)));
+    const first = await txInfo(await post(cousinA, await prove(gA, SHARED, epoch, cousinA.publicKey)));
+    const second = await txInfo(await post(cousinB, await prove(gB, SHARED, epoch, cousinB.publicKey)));
     console.log(`      compute units: first post ${first.units}, second post ${second.units}`);
 
     expect(first.events).to.have.length(0);
@@ -171,7 +172,7 @@ describe("zk_genome", () => {
     const holders = second.events[0].data.holders.map((h: PublicKey) => h.toBase58());
     expect(holders).to.have.members([cousinA.publicKey.toBase58(), cousinB.publicKey.toBase58()]);
 
-    const [pa, pb] = [await prove(gA, 41, epoch, cousinA.publicKey), await prove(gB, 41, epoch, cousinB.publicKey)];
+    const [pa, pb] = [await prove(gA, SHARED, epoch, cousinA.publicKey), await prove(gB, SHARED, epoch, cousinB.publicKey)];
     expect(Buffer.from(pa.inputs[5]).equals(Buffer.from(pb.inputs[5]))).to.equal(true);
     const entry = await program.account.tokenEntry.fetch(tokenPda(pa.inputs[5]));
     expect(entry.holders).to.have.length(2);
@@ -193,7 +194,7 @@ describe("zk_genome", () => {
   });
 
   it("rejects the same user posting a token twice", async () => {
-    await expectError(post(cousinA, await prove(gA, 41, epoch, cousinA.publicKey)), "AlreadyPosted");
+    await expectError(post(cousinA, await prove(gA, SHARED, epoch, cousinA.publicKey)), "AlreadyPosted");
   });
 
   it("rejects a proof built against a different root", async () => {
@@ -219,7 +220,7 @@ describe("zk_genome", () => {
   });
 
   it("rejects a copied proof from a wallet without that profile", async () => {
-    const copied = await prove(gA, 41, epoch, cousinA.publicKey);
+    const copied = await prove(gA, SHARED, epoch, cousinA.publicKey);
     await expectError(post(copycat, copied, copycat.publicKey), "AccountNotInitialized");
   });
 
@@ -246,7 +247,7 @@ describe("zk_genome", () => {
   });
 
   it("refuses to close a token whose epoch is still open", async () => {
-    const p = await prove(gA, 41, epoch, cousinA.publicKey);
+    const p = await prove(gA, SHARED, epoch, cousinA.publicKey);
     await expectError(closeToken(tokenPda(p.inputs[5]), cousinA.publicKey), "TokenNotExpired");
   });
 

@@ -264,8 +264,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // replace an identity's genome with one read from a DNA file; the file stays in memory only
   const loadFile = useCallback((who: Who, file: File) => run(who, 'Reading file', async (id) => {
-    const { markers } = parseDnaFile(await file.text());
-    const next = makeIdentity(id.label, id.wallet, await buildGenome(markers), id.kind);
+    const { haplotypes } = parseDnaFile(await file.text());
+    const next = makeIdentity(id.label, id.wallet, await buildGenome(haplotypes), id.kind);
     idsRef.current = { ...idsRef.current!, [who]: next };
     setIds(idsRef.current);
     patch(who, { source: file.name, posted: [], matches: [], consent: {}, log: [] });

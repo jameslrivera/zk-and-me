@@ -1,6 +1,6 @@
 import { FUND_SOL, explorerAccount, genomePda } from '../lib/chain';
 import { short, shortHex, toBE32 } from '../lib/field';
-import { SEGMENT_COUNT, WINDOW } from '../lib/genome';
+import { COPIES, MARKER_COUNT, SEGMENT_COUNT, WINDOW } from '../lib/genome';
 import { PHANTOM_DOWNLOAD } from '../lib/phantom';
 import { useSession } from '../lib/session';
 import { Check, ErrorNotice, Lock, SegmentGrid } from '../components/ui';
@@ -58,7 +58,7 @@ export function GenomeScreen() {
           <div className="label">On this device</div>
           <h1 className="h1">Your genome stays here.</h1>
           <p className="lead">
-            {(SEGMENT_COUNT * WINDOW).toLocaleString()} markers in {SEGMENT_COUNT} segments. None of it leaves this browser.
+            {MARKER_COUNT.toLocaleString()} markers, {COPIES} inherited copies each, in {SEGMENT_COUNT} segments. None of it leaves this browser.
           </p>
         </div>
         <SegmentGrid states={Array(SEGMENT_COUNT).fill('queued')} label="All 128 segments withheld on this device" />
@@ -66,7 +66,7 @@ export function GenomeScreen() {
           <span className="label" style={{ display: 'inline-flex', gap: 10, alignItems: 'center', fontSize: 15 }}>
             <Lock /> Kept in memory only
           </span>
-          <span className="label">1 segment = {WINDOW} markers</span>
+          <span className="label">1 segment = 1 copy of {WINDOW} markers</span>
         </div>
       </section>
 

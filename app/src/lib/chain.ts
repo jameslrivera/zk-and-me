@@ -8,7 +8,7 @@ import idlJson from '../idl/zk_genome.json';
 import { config, requireLabAuthority } from './config';
 import { toArr, toBE32 } from './field';
 import { formatProofForSolana } from './format';
-import { circuitInput, deriveToken, type Genome } from './genome';
+import { circuitInput, deriveToken, MIN_SHARED, type Genome } from './genome';
 import { prove } from './prover';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -109,7 +109,10 @@ export async function fetchTokenRows(genome: Genome, indices: number[], epoch: n
 
 export interface Match { counterparty: PublicKey; indices: number[]; accounts: PublicKey[] }
 
-/** Groups this identity's matched segments by the other account on each token. */
+/**
+ * Groups this identity's matched segments by the other account on each token.
+ * Needs MIN_SHARED tokens in common: one shared 32-marker copy can happen by chance.
+ */
 export function matchesFrom(rows: TokenRow[], me: PublicKey): Match[] {
   const byParty = new Map<string, Match>();
   for (const row of rows) {
@@ -123,7 +126,7 @@ export function matchesFrom(rows: TokenRow[], me: PublicKey): Match[] {
       byParty.set(key, m);
     }
   }
-  return [...byParty.values()].sort((x, y) => y.indices.length - x.indices.length);
+  return [...byParty.values()].filter((m) => m.indices.length >= MIN_SHARED).sort((x, y) => y.indices.length - x.indices.length);
 }
 
 export async function consentStatus(id: Identity, counterparty: PublicKey) {

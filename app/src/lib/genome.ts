@@ -4,9 +4,21 @@ import { DEMO_LAB_PRV } from './labKey';
 import { ownerSignals } from './field';
 
 export const SEGMENT_COUNT = 128;      // 2^LEVELS — must match SegmentToken(7)
-export const WINDOW = 16;              // markers per segment
+export const WINDOW = 32;              // markers per window
+export const COPIES = 2;               // one token per inherited copy of each window
+export const WINDOW_COUNT = SEGMENT_COUNT / COPIES;
+const HALF_WINDOW = WINDOW / 2;   // Poseidon takes at most 16 inputs
+export const MARKER_COUNT = WINDOW_COUNT * WINDOW;
 export const LEVELS = 7;
-export const SHARED_SEGMENTS = [40, 41, 42]; // the stretch the synthetic relatives inherit
+/** Minimum shared tokens before two accounts are called a match. */
+export const MIN_SHARED = 2;
+/** The windows the synthetic relatives inherit from a common ancestor. */
+export const SHARED_WINDOWS = [20, 21, 22];
+/** A segment is one copy of one window: segment = window * COPIES + copy. */
+export const segmentOf = (window: number, copy: number) => window * COPIES + copy;
+export const windowOf = (segment: number) => Math.floor(segment / COPIES);
+/** Relatives inherit the same first copy, so those segments carry equal tokens. */
+export const SHARED_SEGMENTS = SHARED_WINDOWS.map((w) => segmentOf(w, 0));
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let poseidonP: Promise<any> | null = null;
@@ -15,8 +27,9 @@ const getPoseidon = () => (poseidonP ??= buildPoseidon());
 const getEddsa = () => (eddsaP ??= buildEddsa());
 
 export interface Genome {
-  markers: number[];
-  segmentHashes: string[];   // Poseidon(window), decimal field elements
+  /** Two phased copies, each MARKER_COUNT alleles of 0 or 1. */
+  haplotypes: [number[], number[]];
+  segmentHashes: string[];   // Poseidon(one copy of one window), decimal field elements
   layers: string[][];        // Merkle layers, leaves first
   root: string;
   signature: { R8x: string; R8y: string; S: string };
@@ -35,32 +48,39 @@ function mulberry32(seed: number) {
   };
 }
 
+export type Haplotypes = [number[], number[]];
+
 /**
- * Two SYNTHETIC genomes that share SHARED_SEGMENTS, as relatives would.
- * Marker values are genotypes: 0, 1 or 2 copies of the alternate allele.
- * A chance collision in any other 16-marker window is about 1 in 43 million.
+ * Two SYNTHETIC phased genomes that inherit SHARED_WINDOWS from a common ancestor,
+ * the way real relatives share one copy of a stretch rather than both.
+ * A chance collision in any other 32-marker copy is about 1 in 36,000.
  */
-export function syntheticRelatives(seed: number): [number[], number[]] {
+export function syntheticRelatives(seed: number): [Haplotypes, Haplotypes] {
   const rand = mulberry32(seed);
-  const n = SEGMENT_COUNT * WINDOW;
-  const a = Array.from({ length: n }, () => Math.floor(rand() * 3));
-  const b = Array.from({ length: n }, () => Math.floor(rand() * 3));
-  for (const s of SHARED_SEGMENTS) {
-    for (let k = 0; k < WINDOW; k++) b[s * WINDOW + k] = a[s * WINDOW + k];
+  const hap = () => Array.from({ length: MARKER_COUNT }, () => (rand() < 0.3 ? 1 : 0));
+  const a: Haplotypes = [hap(), hap()];
+  const b: Haplotypes = [hap(), hap()];
+  for (const w of SHARED_WINDOWS) {
+    for (let k = 0; k < WINDOW; k++) b[0][w * WINDOW + k] = a[0][w * WINDOW + k];
   }
   return [a, b];
 }
 
-export async function buildGenome(markers: number[]): Promise<Genome> {
-  if (markers.length !== SEGMENT_COUNT * WINDOW) {
-    throw new Error(`Expected ${SEGMENT_COUNT * WINDOW} markers, got ${markers.length}`);
+export async function buildGenome(haplotypes: Haplotypes): Promise<Genome> {
+  for (const h of haplotypes) {
+    if (h.length !== MARKER_COUNT) throw new Error(`Expected ${MARKER_COUNT} markers per copy, got ${h.length}`);
   }
   const poseidon = await getPoseidon();
   const F = poseidon.F;
 
+  // One hash per copy of each window, so relatives collide on the copy they inherited.
+  // Poseidon takes at most 16 inputs, so a 32-marker window is hashed in two halves.
   const segmentHashes: string[] = [];
   for (let s = 0; s < SEGMENT_COUNT; s++) {
-    segmentHashes.push(F.toString(poseidon(markers.slice(s * WINDOW, (s + 1) * WINDOW))));
+    const w = windowOf(s);
+    const alleles = haplotypes[s % COPIES].slice(w * WINDOW, (w + 1) * WINDOW);
+    const half = HALF_WINDOW;
+    segmentHashes.push(F.toString(poseidon([poseidon(alleles.slice(0, half)), poseidon(alleles.slice(half))])));
   }
 
   // leaf = Poseidon(segmentIndex, segmentHash) — binds each segment to its position
@@ -81,7 +101,7 @@ export async function buildGenome(markers: number[]): Promise<Genome> {
   const pub = eddsa.prv2pub(prv);
 
   return {
-    markers,
+    haplotypes,
     segmentHashes,
     layers,
     root,
